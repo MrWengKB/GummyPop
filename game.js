@@ -864,17 +864,21 @@
     resolveShotImpact(shot, hitGummy) {
       this.activeShot = null;
 
-      if (hitGummy && hitGummy.color === shot.color) {
-        // GDD 3.1 Color Match (Pop): 2+ connection (launched bubble + struck gummy + all connected same-color)
-        this.spawnPopEffect(shot.x, shot.y, shot.color);
-        this.popClusterFrom(hitGummy.r, hitGummy.c, shot.color);
-        this.applyGravityDrops();
-      } else {
-        // GDD 3.1 Color Mismatch (Stick) or Ceiling Hit
-        const cell = this.findNearestEmptyCell(shot.x, shot.y, hitGummy);
-        if (cell) {
-          this.ensureRowExists(cell.r);
-          this.grid[cell.r][cell.c] = shot.color;
+      const cell = this.findNearestEmptyCell(shot.x, shot.y, hitGummy);
+      if (cell) {
+        this.ensureRowExists(cell.r);
+        this.grid[cell.r][cell.c] = shot.color;
+
+        const hasMatchingNeighbor = getNeighbors(cell.r, cell.c).some(
+          ([nr, nc]) => nr < this.grid.length && this.grid[nr][nc] === shot.color
+        );
+
+        if (hasMatchingNeighbor || (hitGummy && hitGummy.color === shot.color)) {
+          // 2+ same-color connection: pop the launched bubble + all connected same-color gummies
+          this.popClusterFrom(cell.r, cell.c, shot.color);
+          this.applyGravityDrops();
+        } else {
+          // Color mismatch with no adjacent same-color gummy: stick in place
           const pos = this.cellToScreenPos(cell.r, cell.c);
           this.shockwaves.push({
             x: pos.x,
@@ -884,8 +888,12 @@
             alpha: 0.55,
             color: GUMMY_COLORS[shot.color].light,
           });
+          this.sfx.playStick();
         }
-        this.sfx.playStick();
+      } else if (hitGummy && hitGummy.color === shot.color) {
+        this.spawnPopEffect(shot.x, shot.y, shot.color);
+        this.popClusterFrom(hitGummy.r, hitGummy.c, shot.color);
+        this.applyGravityDrops();
       }
 
       this.trimTrailingEmptyRows();
