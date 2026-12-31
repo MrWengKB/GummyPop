@@ -428,8 +428,9 @@
       this.launcherX = 200;
       this.launcherY = 630;
 
-      // Offscreen sprite cache for crisp 60fps glossy gummies
+      // Offscreen sprite caches for crisp 60fps glossy gummies & semitransparent bubbles
       this.sprites = [];
+      this.bubbleSprites = [];
 
       // Camera scrolling (offset in px; >0 means Row 0 is above viewport)
       this.cameraY = 0;
@@ -566,10 +567,83 @@
 
         return off;
       });
+
+      this.bubbleSprites = GUMMY_COLORS.map((c) => {
+        const size = Math.ceil((this.D + 6) * this.dpr);
+        const off = document.createElement('canvas');
+        off.width = size;
+        off.height = size;
+        const octx = off.getContext('2d');
+        octx.scale(this.dpr, this.dpr);
+
+        const cx = (this.D + 6) / 2;
+        const cy = (this.D + 6) / 2;
+        const r = this.R - 0.8;
+
+        // Semitransparent bubble interior (hollow/glassy center, richer tint near rim)
+        const grad = octx.createRadialGradient(
+          cx - r * 0.15, cy - r * 0.15, r * 0.08,
+          cx, cy, r
+        );
+        grad.addColorStop(0, c.light + '18');
+        grad.addColorStop(0.55, c.base + '42');
+        grad.addColorStop(0.84, c.base + '96');
+        grad.addColorStop(1, c.light + 'CC');
+
+        octx.beginPath();
+        octx.arc(cx, cy, r, 0, Math.PI * 2);
+        octx.fillStyle = grad;
+        octx.fill();
+
+        // Subtle inner bottom rim bounce reflection
+        octx.save();
+        octx.beginPath();
+        octx.arc(cx, cy, r * 0.82, Math.PI * 0.18, Math.PI * 0.72);
+        octx.strokeStyle = c.rim + '99';
+        octx.lineWidth = Math.max(1.5, r * 0.11);
+        octx.lineCap = 'round';
+        octx.stroke();
+        octx.restore();
+
+        // Crisp curved soap-bubble highlight arc (top-left)
+        octx.save();
+        octx.beginPath();
+        octx.arc(cx, cy, r * 0.74, -Math.PI * 0.86, -Math.PI * 0.42);
+        octx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+        octx.lineWidth = Math.max(1.8, r * 0.14);
+        octx.lineCap = 'round';
+        octx.stroke();
+        octx.restore();
+
+        // Tiny bright specular sparkle dot
+        octx.beginPath();
+        octx.arc(cx - r * 0.52, cy + r * 0.06, Math.max(1.2, r * 0.09), 0, Math.PI * 2);
+        octx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+        octx.fill();
+
+        // Distinct colored bubble membrane outline
+        octx.beginPath();
+        octx.arc(cx, cy, r, 0, Math.PI * 2);
+        octx.strokeStyle = c.light + 'E6';
+        octx.lineWidth = 1.8;
+        octx.stroke();
+
+        return off;
+      });
     }
 
     drawGummy(colorIdx, x, y, scale = 1, alpha = 1) {
       const sprite = this.sprites[colorIdx];
+      if (!sprite) return;
+      const drawSize = (this.D + 6) * scale;
+      this.ctx.save();
+      if (alpha < 1) this.ctx.globalAlpha = alpha;
+      this.ctx.drawImage(sprite, x - drawSize / 2, y - drawSize / 2, drawSize, drawSize);
+      this.ctx.restore();
+    }
+
+    drawBubble(colorIdx, x, y, scale = 1, alpha = 1) {
+      const sprite = this.bubbleSprites[colorIdx];
       if (!sprite) return;
       const drawSize = (this.D + 6) * scale;
       this.ctx.save();
@@ -1236,9 +1310,9 @@
         this.drawGummy(fg.color, fg.x, fg.y);
       }
 
-      // Active launched bubble
+      // Active launched bubble (semitransparent until it sticks and becomes a gummy)
       if (this.activeShot) {
-        this.drawGummy(this.activeShot.color, this.activeShot.x, this.activeShot.y);
+        this.drawBubble(this.activeShot.color, this.activeShot.x, this.activeShot.y);
       }
 
       // Shockwaves
@@ -1345,7 +1419,7 @@
         const offset = this.R * 1.25 - this.launcherRecoil * 5;
         const bx = lx + Math.cos(this.aimAngle) * offset;
         const by = ly + Math.sin(this.aimAngle) * offset;
-        this.drawGummy(this.currentColor, bx, by, 1.0);
+        this.drawBubble(this.currentColor, bx, by, 1.0);
       }
 
       // Next bubble preview inside the launcher base
@@ -1361,7 +1435,7 @@
         ctx.stroke();
         ctx.restore();
 
-        this.drawGummy(this.nextColor, lx, ly + baseR * 0.12, 0.6);
+        this.drawBubble(this.nextColor, lx, ly + baseR * 0.12, 0.6);
 
         // Tiny "NEXT" label beneath base
         ctx.save();
