@@ -2,11 +2,57 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>GummyPop</title>
+  <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <h1>GummyPop</h1>
-  <p>Loading soon...</p>
+  <div id="app">
+    <header id="hud">
+      <div class="hud-group">
+        <div class="hud-pill level-pill">
+          <span class="hud-label">LEVEL</span>
+          <span id="level-display" class="hud-value">Level 1</span>
+        </div>
+      </div>
+
+      <div class="hud-title">GummyPop</div>
+
+      <div class="hud-group hud-right">
+        <div class="hud-pill bubbles-pill" id="bubbles-pill">
+          <span class="hud-label">BUBBLES</span>
+          <span id="bubbles-display" class="hud-value">30</span>
+        </div>
+        <button id="sound-btn" class="icon-btn" aria-label="Toggle Sound" title="Toggle Sound">🔊</button>
+        <button id="restart-btn" class="icon-btn" aria-label="Restart Level" title="Restart Level">↻</button>
+      </div>
+    </header>
+
+    <main id="playfield-wrapper">
+      <canvas id="game-canvas"></canvas>
+    </main>
+
+    <!-- Victory Modal -->
+    <div id="victory-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="victory-title">
+      <div class="modal-card victory-card">
+        <div class="modal-badge">🍬</div>
+        <h2 id="victory-title">Level Cleared!</h2>
+        <p id="victory-sub" class="modal-sub">All gummies popped with 12 bubbles to spare!</p>
+        <button id="next-level-btn" class="primary-btn">Next Level</button>
+      </div>
+    </div>
+
+    <!-- Game Over Modal -->
+    <div id="gameover-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="gameover-title">
+      <div class="modal-card gameover-card">
+        <div class="modal-badge">🫧</div>
+        <h2 id="gameover-title">Out of Bubbles!</h2>
+        <p id="gameover-sub" class="modal-sub">So close! Give this level another shot.</p>
+        <button id="retry-btn" class="primary-btn retry-style">Retry</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="game.js"></script>
 </body>
 </html>

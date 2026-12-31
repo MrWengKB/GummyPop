@@ -1,0 +1,1382 @@
+(() => {
+  'use strict';
+
+  // =========================================================================
+  // 1. Gummy Palette (9 distinct colors; Pink clearly separated from Red)
+  // =========================================================================
+  const GUMMY_COLORS = [
+    { id: 'red',    name: 'Red',    base: '#C8102E', light: '#FF4D5E', dark: '#6E0517', rim: '#FF8A95' },
+    { id: 'yellow', name: 'Yellow', base: '#F5C400', light: '#FFF275', dark: '#9A6B00', rim: '#FFF8B8' },
+    { id: 'blue',   name: 'Blue',   base: '#2563EB', light: '#60A5FA', dark: '#172E7A', rim: '#BFDBFE' },
+    { id: 'orange', name: 'Orange', base: '#FF6B00', light: '#FFB35C', dark: '#9A3400', rim: '#FFD7A8' },
+    { id: 'green',  name: 'Green',  base: '#16A34A', light: '#4ADE80', dark: '#0B5327', rim: '#BBF7D0' },
+    { id: 'purple', name: 'Purple', base: '#7C3AED', light: '#B794F4', dark: '#3E1680', rim: '#DDD6FE' },
+    { id: 'teal',   name: 'Teal',   base: '#06C2B5', light: '#67F5EA', dark: '#075E58', rim: '#B8FFF9' },
+    { id: 'brown',  name: 'Brown',  base: '#8B4513', light: '#C67C43', dark: '#471F05', rim: '#E5B289' },
+    { id: 'pink',   name: 'Pink',   base: '#FF77C8', light: '#FFC2E7', dark: '#B83280', rim: '#FFE3F4' },
+  ];
+
+  const EVEN_COLS = 12;
+  const ODD_COLS = 11;
+  const SQRT3 = Math.sqrt(3);
+  const MIN_AIM_ELEVATION = (10 * Math.PI) / 180; // 10 deg above horizontal
+  const SHOT_SPEED_RADII_PER_SEC = 58; // scales cleanly with gummy radius
+
+  // =========================================================================
+  // 2. Web Audio Synthesizer (zero external assets)
+  // =========================================================================
+  class SoundFX {
+    constructor() {
+      this.enabled = true;
+      this.ctx = null;
+    }
+
+    ensureContext() {
+      if (!this.enabled) return null;
+      if (!this.ctx) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (AudioCtx) this.ctx = new AudioCtx();
+      }
+      if (this.ctx && this.ctx.state === 'suspended') {
+        this.ctx.resume().catch(() => {});
+      }
+      return this.ctx;
+    }
+
+    playLaunch() {
+      const ctx = this.ensureContext();
+      if (!ctx) return;
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(240, now);
+      osc.frequency.exponentialRampToValueAtTime(520, now + 0.09);
+      gain.gain.setValueAtTime(0.14, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.12);
+    }
+
+    playBounce() {
+      const ctx = this.ensureContext();
+      if (!ctx) return;
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(380, now);
+      osc.frequency.exponentialRampToValueAtTime(260, now + 0.06);
+      gain.gain.setValueAtTime(0.1, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.08);
+    }
+
+    playStick() {
+      const ctx = this.ensureContext();
+      if (!ctx) return;
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(190, now);
+      osc.frequency.exponentialRampToValueAtTime(115, now + 0.09);
+      gain.gain.setValueAtTime(0.15, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.11);
+    }
+
+    playPop(count) {
+      const ctx = this.ensureContext();
+      if (!ctx) return;
+      const pops = Math.min(count, 8);
+      for (let i = 0; i < pops; i++) {
+        const start = ctx.currentTime + i * 0.032;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        const baseFreq = 380 + i * 65;
+        osc.frequency.setValueAtTime(baseFreq, start);
+        osc.frequency.exponentialRampToValueAtTime(baseFreq * 1.55, start + 0.065);
+        gain.gain.setValueAtTime(0.12, start);
+        gain.gain.exponentialRampToValueAtTime(0.001, start + 0.075);
+        osc.connect(gain).connect(ctx.destination);
+        osc.start(start);
+        osc.stop(start + 0.08);
+      }
+    }
+
+    playDrop(count) {
+      const ctx = this.ensureContext();
+      if (!ctx || count <= 0) return;
+      const now = ctx.currentTime + 0.08;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(620, now);
+      osc.frequency.exponentialRampToValueAtTime(280, now + 0.18);
+      gain.gain.setValueAtTime(0.11, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.21);
+    }
+
+    playWin() {
+      const ctx = this.ensureContext();
+      if (!ctx) return;
+      const notes = [523.25, 659.25, 783.99, 1046.5];
+      notes.forEach((freq, idx) => {
+        const start = ctx.currentTime + idx * 0.09;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, start);
+        gain.gain.setValueAtTime(0.14, start);
+        gain.gain.exponentialRampToValueAtTime(0.001, start + 0.28);
+        osc.connect(gain).connect(ctx.destination);
+        osc.start(start);
+        osc.stop(start + 0.3);
+      });
+    }
+
+    playLose() {
+      const ctx = this.ensureContext();
+      if (!ctx) return;
+      const notes = [392.0, 349.23, 311.13, 261.63];
+      notes.forEach((freq, idx) => {
+        const start = ctx.currentTime + idx * 0.11;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, start);
+        gain.gain.setValueAtTime(0.13, start);
+        gain.gain.exponentialRampToValueAtTime(0.001, start + 0.24);
+        osc.connect(gain).connect(ctx.destination);
+        osc.start(start);
+        osc.stop(start + 0.26);
+      });
+    }
+  }
+
+  // =========================================================================
+  // 3. Hexagonal Grid Utilities (Even = 12, Odd = 11)
+  // =========================================================================
+  function rowCapacity(r) {
+    return r % 2 === 0 ? EVEN_COLS : ODD_COLS;
+  }
+
+  function isValidCell(r, c) {
+    return r >= 0 && c >= 0 && c < rowCapacity(r);
+  }
+
+  function getNeighbors(r, c) {
+    const even = r % 2 === 0;
+    const deltas = even
+      ? [
+          [-1, -1], [-1, 0],
+          [0, -1],           [0, 1],
+          [1, -1],  [1, 0],
+        ]
+      : [
+          [-1, 0],  [-1, 1],
+          [0, -1],           [0, 1],
+          [1, 0],   [1, 1],
+        ];
+    const result = [];
+    for (const [dr, dc] of deltas) {
+      const nr = r + dr;
+      const nc = c + dc;
+      if (isValidCell(nr, nc)) {
+        result.push([nr, nc]);
+      }
+    }
+    return result;
+  }
+
+  // =========================================================================
+  // 4. Level Generator (N + 8 rows, contiguous clusters)
+  // =========================================================================
+  function generateLevelGrid(level) {
+    const numRows = level + 8; // Level 1 = 9 rows, Level 2 = 10 rows, ...
+    const numColors = Math.min(GUMMY_COLORS.length, 3 + level); // L1:4, L2:5, ..., L6+:9
+    // Shuffle color indices for variety per level while keeping palette vibrant
+    const allColorIndices = GUMMY_COLORS.map((_, i) => i);
+    for (let i = allColorIndices.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [allColorIndices[i], allColorIndices[j]] = [allColorIndices[j], allColorIndices[i]];
+    }
+    const palette = allColorIndices.slice(0, numColors);
+
+    const grid = [];
+    for (let r = 0; r < numRows; r++) {
+      grid.push(new Array(rowCapacity(r)).fill(-1));
+    }
+
+    // Collect all cell coordinates
+    const unfilled = [];
+    for (let r = 0; r < numRows; r++) {
+      for (let c = 0; c < rowCapacity(r); c++) {
+        unfilled.push([r, c]);
+      }
+    }
+    // Shuffle seed order
+    for (let i = unfilled.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [unfilled[i], unfilled[j]] = [unfilled[j], unfilled[i]];
+    }
+
+    // Difficulty controls cluster sizes:
+    // Lower levels -> bigger connected shapes; higher levels -> smaller, more fragmented clusters
+    const maxClusterSize = Math.max(2, Math.round(9 - (level - 1) * 0.7));
+    const minClusterSize = Math.max(1, Math.round(4 - (level - 1) * 0.4));
+
+    let clusterCount = 0;
+
+    function pickClusterColor(seedR, seedC) {
+      // Prefer a color not already immediately adjacent to keep clusters visually crisp
+      const adjColors = new Set();
+      for (const [nr, nc] of getNeighbors(seedR, seedC)) {
+        if (nr < numRows && grid[nr][nc] !== -1) {
+          adjColors.add(grid[nr][nc]);
+        }
+      }
+      const candidates = palette.filter((col) => !adjColors.has(col));
+      const pool = candidates.length > 0 ? candidates : palette;
+      return pool[Math.floor(Math.random() * pool.length)];
+    }
+
+    function stepInHexDir(r, c, dir) {
+      // 6 hex directions: 0:E, 1:W, 2:NE, 3:NW, 4:SE, 5:SW
+      const even = r % 2 === 0;
+      let nr = r;
+      let nc = c;
+      switch (dir) {
+        case 0: nc += 1; break;
+        case 1: nc -= 1; break;
+        case 2: nr -= 1; nc += even ? 0 : 1; break;
+        case 3: nr -= 1; nc += even ? -1 : 0; break;
+        case 4: nr += 1; nc += even ? 0 : 1; break;
+        case 5: nr += 1; nc += even ? -1 : 0; break;
+      }
+      if (nr >= 0 && nr < numRows && isValidCell(nr, nc) && grid[nr][nc] === -1) {
+        return [nr, nc];
+      }
+      return null;
+    }
+
+    for (const [sr, sc] of unfilled) {
+      if (grid[sr][sc] !== -1) continue;
+
+      const color = pickClusterColor(sr, sc);
+      const targetSize =
+        minClusterSize + Math.floor(Math.random() * (maxClusterSize - minClusterSize + 1));
+
+      // Choose shape type: horizontal line, diagonal, single-bend, multi-bend snake, or irregular blob
+      const roll = Math.random();
+      const placed = [[sr, sc]];
+      grid[sr][sc] = color;
+
+      if (targetSize > 1) {
+        if (roll < 0.2) {
+          // Straight horizontal line
+          let dir = Math.random() < 0.5 ? 0 : 1;
+          let [cr, cc] = [sr, sc];
+          while (placed.length < targetSize) {
+            const next = stepInHexDir(cr, cc, dir);
+            if (!next) break;
+            [cr, cc] = next;
+            grid[cr][cc] = color;
+            placed.push([cr, cc]);
+          }
+        } else if (roll < 0.4) {
+          // Straight diagonal
+          const diagDirs = [2, 3, 4, 5];
+          const dir = diagDirs[Math.floor(Math.random() * diagDirs.length)];
+          let [cr, cc] = [sr, sc];
+          while (placed.length < targetSize) {
+            const next = stepInHexDir(cr, cc, dir);
+            if (!next) break;
+            [cr, cc] = next;
+            grid[cr][cc] = color;
+            placed.push([cr, cc]);
+          }
+        } else if (roll < 0.6) {
+          // Single-bend shape
+          let dir = Math.floor(Math.random() * 6);
+          const bendAt = Math.max(1, Math.floor(targetSize / 2));
+          let [cr, cc] = [sr, sc];
+          while (placed.length < targetSize) {
+            if (placed.length === bendAt) {
+              const otherDirs = [0, 1, 2, 3, 4, 5].filter((d) => d !== dir);
+              dir = otherDirs[Math.floor(Math.random() * otherDirs.length)];
+            }
+            const next = stepInHexDir(cr, cc, dir);
+            if (!next) break;
+            [cr, cc] = next;
+            grid[cr][cc] = color;
+            placed.push([cr, cc]);
+          }
+        } else if (roll < 0.8) {
+          // Multi-bend snake
+          let [cr, cc] = [sr, sc];
+          while (placed.length < targetSize) {
+            const emptyNbrs = getNeighbors(cr, cc).filter(
+              ([nr, nc]) => nr < numRows && grid[nr][nc] === -1
+            );
+            if (emptyNbrs.length === 0) break;
+            const [nr, nc] = emptyNbrs[Math.floor(Math.random() * emptyNbrs.length)];
+            grid[nr][nc] = color;
+            placed.push([nr, nc]);
+            cr = nr;
+            cc = nc;
+          }
+        } else {
+          // Irregular blob (BFS-like expansion)
+          let frontier = [[sr, sc]];
+          while (placed.length < targetSize && frontier.length > 0) {
+            const fIdx = Math.floor(Math.random() * frontier.length);
+            const [fr, fc] = frontier[fIdx];
+            const emptyNbrs = getNeighbors(fr, fc).filter(
+              ([nr, nc]) => nr < numRows && grid[nr][nc] === -1
+            );
+            if (emptyNbrs.length === 0) {
+              frontier.splice(fIdx, 1);
+              continue;
+            }
+            const [nr, nc] = emptyNbrs[Math.floor(Math.random() * emptyNbrs.length)];
+            grid[nr][nc] = color;
+            placed.push([nr, nc]);
+            frontier.push([nr, nc]);
+          }
+        }
+      }
+
+      clusterCount++;
+    }
+
+    // Calculate fair bubble allowance based on actual connected components
+    const visited = grid.map((row) => row.map(() => false));
+    let actualComponents = 0;
+    for (let r = 0; r < numRows; r++) {
+      for (let c = 0; c < rowCapacity(r); c++) {
+        if (!visited[r][c] && grid[r][c] !== -1) {
+          actualComponents++;
+          const col = grid[r][c];
+          const q = [[r, c]];
+          visited[r][c] = true;
+          while (q.length) {
+            const [cr, cc] = q.pop();
+            for (const [nr, nc] of getNeighbors(cr, cc)) {
+              if (nr < numRows && !visited[nr][nc] && grid[nr][nc] === col) {
+                visited[nr][nc] = true;
+                q.push([nr, nc]);
+              }
+            }
+          }
+        }
+      }
+    }
+
+    // Generous buffer on lower levels, tighter on higher levels
+    const marginFactor = Math.max(1.05, 1.35 - (level - 1) * 0.03);
+    const bonusBubbles = Math.max(6, 14 - Math.floor(level * 0.7));
+    const bubbleLimit = Math.max(22, Math.round(actualComponents * marginFactor) + bonusBubbles);
+
+    return { grid, bubbleLimit, palette };
+  }
+
+  // =========================================================================
+  // 5. Main Game Class
+  // =========================================================================
+  class GummyPopGame {
+    constructor() {
+      this.canvas = document.getElementById('game-canvas');
+      this.ctx = this.canvas.getContext('2d');
+      this.wrapper = document.getElementById('playfield-wrapper');
+      this.hudEl = document.getElementById('hud');
+
+      this.levelDisplay = document.getElementById('level-display');
+      this.bubblesDisplay = document.getElementById('bubbles-display');
+      this.bubblesPill = document.getElementById('bubbles-pill');
+      this.soundBtn = document.getElementById('sound-btn');
+      this.restartBtn = document.getElementById('restart-btn');
+
+      this.victoryModal = document.getElementById('victory-modal');
+      this.victorySub = document.getElementById('victory-sub');
+      this.nextLevelBtn = document.getElementById('next-level-btn');
+
+      this.gameoverModal = document.getElementById('gameover-modal');
+      this.gameoverSub = document.getElementById('gameover-sub');
+      this.retryBtn = document.getElementById('retry-btn');
+
+      this.sfx = new SoundFX();
+
+      // Layout metrics
+      this.width = 400;
+      this.height = 700;
+      this.dpr = 1;
+      this.R = 16; // Gummy radius
+      this.D = 32; // Gummy diameter
+      this.rowStep = this.R * SQRT3;
+      this.maxVisibleGridHeight = 320;
+      this.launcherX = 200;
+      this.launcherY = 630;
+
+      // Offscreen sprite cache for crisp 60fps glossy gummies
+      this.sprites = [];
+
+      // Camera scrolling (offset in px; >0 means Row 0 is above viewport)
+      this.cameraY = 0;
+      this.targetCameraY = 0;
+
+      // Game state
+      const savedLevel = parseInt(localStorage.getItem('gummypop_level') || '1', 10);
+      this.level = Number.isFinite(savedLevel) && savedLevel >= 1 ? savedLevel : 1;
+      this.grid = [];
+      this.bubblesLeft = 30;
+      this.currentColor = 0;
+      this.nextColor = 1;
+      this.aimAngle = -Math.PI / 2; // straight up
+      this.isAiming = false;
+      this.activeShot = null;
+      this.state = 'playing'; // 'playing' | 'won' | 'lost'
+
+      // Visual effects
+      this.popParticles = [];
+      this.fallingGummies = [];
+      this.shockwaves = [];
+      this.launcherRecoil = 0;
+
+      this.lastTime = performance.now();
+
+      this.bindEvents();
+      this.resize();
+      this.startLevel(this.level);
+
+      requestAnimationFrame((t) => this.loop(t));
+    }
+
+    // -----------------------------------------------------------------------
+    // Sizing & Sprite Pre-rendering
+    // -----------------------------------------------------------------------
+    resize() {
+      const rect = this.wrapper.getBoundingClientRect();
+      this.width = Math.max(240, Math.floor(rect.width));
+      this.height = Math.max(360, Math.floor(rect.height));
+      this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+      this.canvas.width = Math.floor(this.width * this.dpr);
+      this.canvas.height = Math.floor(this.height * this.dpr);
+      this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+
+      // Fit exactly 12 gummies across the playfield width (no partial gummies)
+      this.D = this.width / EVEN_COLS;
+      this.R = this.D / 2;
+      this.rowStep = this.R * SQRT3;
+
+      // GDD Rule: Visible gummy grid height must NEVER exceed 50% of total screen height
+      const hudHeight = this.hudEl ? this.hudEl.getBoundingClientRect().height : 54;
+      const halfScreenFromPlayfieldTop = Math.floor(window.innerHeight * 0.5) - hudHeight;
+      this.maxVisibleGridHeight = Math.max(
+        this.D * 2.5,
+        Math.min(this.height * 0.5, halfScreenFromPlayfieldTop)
+      );
+
+      this.launcherX = this.width / 2;
+      this.launcherY = this.height - Math.max(54, this.R * 3.1);
+
+      this.buildGummySprites();
+      this.updateCameraTarget(true);
+    }
+
+    buildGummySprites() {
+      this.sprites = GUMMY_COLORS.map((c) => {
+        const size = Math.ceil((this.D + 6) * this.dpr);
+        const off = document.createElement('canvas');
+        off.width = size;
+        off.height = size;
+        const octx = off.getContext('2d');
+        octx.scale(this.dpr, this.dpr);
+
+        const cx = (this.D + 6) / 2;
+        const cy = (this.D + 6) / 2;
+        const r = this.R - 0.6;
+
+        // Soft drop shadow
+        octx.save();
+        octx.shadowColor = 'rgba(0, 0, 0, 0.35)';
+        octx.shadowBlur = 4;
+        octx.shadowOffsetY = 2;
+
+        // Main gummy body radial gradient
+        const grad = octx.createRadialGradient(
+          cx - r * 0.32, cy - r * 0.32, r * 0.12,
+          cx, cy, r
+        );
+        grad.addColorStop(0, c.light);
+        grad.addColorStop(0.55, c.base);
+        grad.addColorStop(1, c.dark);
+
+        octx.beginPath();
+        octx.arc(cx, cy, r, 0, Math.PI * 2);
+        octx.fillStyle = grad;
+        octx.fill();
+        octx.restore();
+
+        // Subtle inner translucent bounce light at bottom
+        const bounceGrad = octx.createRadialGradient(
+          cx, cy + r * 0.55, r * 0.05,
+          cx, cy + r * 0.55, r * 0.65
+        );
+        bounceGrad.addColorStop(0, c.rim + '88');
+        bounceGrad.addColorStop(1, 'rgba(255,255,255,0)');
+        octx.beginPath();
+        octx.arc(cx, cy, r * 0.92, 0, Math.PI * 2);
+        octx.fillStyle = bounceGrad;
+        octx.fill();
+
+        // Crisp glossy candy highlight (top-left oval)
+        octx.save();
+        octx.translate(cx - r * 0.32, cy - r * 0.34);
+        octx.rotate(-Math.PI / 5);
+        octx.beginPath();
+        octx.ellipse(0, 0, r * 0.34, r * 0.18, 0, 0, Math.PI * 2);
+        octx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+        octx.fill();
+        octx.restore();
+
+        // Secondary tiny specular dot
+        octx.beginPath();
+        octx.arc(cx - r * 0.54, cy - r * 0.08, r * 0.09, 0, Math.PI * 2);
+        octx.fillStyle = 'rgba(255, 255, 255, 0.52)';
+        octx.fill();
+
+        // Thin rim outline for crisp separation between neighboring gummies
+        octx.beginPath();
+        octx.arc(cx, cy, r, 0, Math.PI * 2);
+        octx.strokeStyle = 'rgba(255, 255, 255, 0.18)';
+        octx.lineWidth = 1;
+        octx.stroke();
+
+        return off;
+      });
+    }
+
+    drawGummy(colorIdx, x, y, scale = 1, alpha = 1) {
+      const sprite = this.sprites[colorIdx];
+      if (!sprite) return;
+      const drawSize = (this.D + 6) * scale;
+      this.ctx.save();
+      if (alpha < 1) this.ctx.globalAlpha = alpha;
+      this.ctx.drawImage(sprite, x - drawSize / 2, y - drawSize / 2, drawSize, drawSize);
+      this.ctx.restore();
+    }
+
+    // -----------------------------------------------------------------------
+    // Coordinate Conversions
+    // -----------------------------------------------------------------------
+    cellToGridPos(r, c) {
+      const x = r % 2 === 0 ? this.R + c * this.D : this.D + c * this.D;
+      const y = this.R + r * this.rowStep;
+      return { x, y };
+    }
+
+    cellToScreenPos(r, c) {
+      const p = this.cellToGridPos(r, c);
+      return { x: p.x, y: p.y - this.cameraY };
+    }
+
+    getLowestOccupiedRow() {
+      for (let r = this.grid.length - 1; r >= 0; r--) {
+        for (let c = 0; c < this.grid[r].length; c++) {
+          if (this.grid[r][c] !== -1) return r;
+        }
+      }
+      return -1;
+    }
+
+    updateCameraTarget(snapImmediately = false) {
+      const maxRow = this.getLowestOccupiedRow();
+      if (maxRow < 0) {
+        this.targetCameraY = 0;
+      } else {
+        const gridBottom = this.D + maxRow * this.rowStep;
+        this.targetCameraY = Math.max(0, gridBottom - this.maxVisibleGridHeight);
+      }
+      if (snapImmediately) {
+        this.cameraY = this.targetCameraY;
+      }
+    }
+
+    // -----------------------------------------------------------------------
+    // Level Lifecycle & Ammo Management
+    // -----------------------------------------------------------------------
+    startLevel(level) {
+      this.level = level;
+      localStorage.setItem('gummypop_level', String(level));
+
+      const { grid, bubbleLimit } = generateLevelGrid(level);
+      this.grid = grid;
+      this.bubblesLeft = bubbleLimit;
+      this.activeShot = null;
+      this.popParticles = [];
+      this.fallingGummies = [];
+      this.shockwaves = [];
+      this.state = 'playing';
+      this.aimAngle = -Math.PI / 2;
+
+      this.currentColor = this.pickRandomRemainingColor();
+      this.nextColor = this.pickRandomRemainingColor();
+
+      this.victoryModal.classList.add('hidden');
+      this.gameoverModal.classList.add('hidden');
+
+      this.updateCameraTarget(true);
+      this.updateHUD();
+    }
+
+    getRemainingColors() {
+      const present = new Set();
+      for (let r = 0; r < this.grid.length; r++) {
+        for (let c = 0; c < this.grid[r].length; c++) {
+          if (this.grid[r][c] !== -1) present.add(this.grid[r][c]);
+        }
+      }
+      return Array.from(present);
+    }
+
+    countRemainingGummies() {
+      let count = 0;
+      for (let r = 0; r < this.grid.length; r++) {
+        for (let c = 0; c < this.grid[r].length; c++) {
+          if (this.grid[r][c] !== -1) count++;
+        }
+      }
+      return count;
+    }
+
+    pickRandomRemainingColor() {
+      const rem = this.getRemainingColors();
+      if (rem.length === 0) return 0;
+      return rem[Math.floor(Math.random() * rem.length)];
+    }
+
+    refreshAmmoColorsIfCleared() {
+      const rem = this.getRemainingColors();
+      if (rem.length === 0) return;
+      if (!rem.includes(this.currentColor)) {
+        this.currentColor = rem[Math.floor(Math.random() * rem.length)];
+      }
+      if (!rem.includes(this.nextColor)) {
+        this.nextColor = rem[Math.floor(Math.random() * rem.length)];
+      }
+    }
+
+    updateHUD() {
+      this.levelDisplay.textContent = `Level ${this.level}`;
+      this.bubblesDisplay.textContent = String(this.bubblesLeft);
+      if (this.bubblesLeft <= 5 && this.state === 'playing') {
+        this.bubblesPill.classList.add('low-bubbles');
+      } else {
+        this.bubblesPill.classList.remove('low-bubbles');
+      }
+    }
+
+    // -----------------------------------------------------------------------
+    // Input Handling (Mouse + Touch)
+    // -----------------------------------------------------------------------
+    bindEvents() {
+      window.addEventListener('resize', () => this.resize());
+
+      this.soundBtn.addEventListener('click', () => {
+        this.sfx.enabled = !this.sfx.enabled;
+        this.soundBtn.textContent = this.sfx.enabled ? '🔊' : '🔇';
+      });
+
+      this.restartBtn.addEventListener('click', () => {
+        this.startLevel(this.level);
+      });
+
+      this.nextLevelBtn.addEventListener('click', () => {
+        this.startLevel(this.level + 1);
+      });
+
+      this.retryBtn.addEventListener('click', () => {
+        this.startLevel(this.level);
+      });
+
+      const getCanvasPoint = (e) => {
+        const rect = this.canvas.getBoundingClientRect();
+        return {
+          x: e.clientX - rect.left,
+          y: e.clientY - rect.top,
+        };
+      };
+
+      const updateAimFromPoint = (pt) => {
+        const dx = pt.x - this.launcherX;
+        const dy = pt.y - this.launcherY;
+        let angle = Math.atan2(dy, dx);
+        // Clamp to upper hemisphere with safe margin from horizontal
+        if (angle > 0) {
+          angle = dx >= 0 ? -MIN_AIM_ELEVATION : -Math.PI + MIN_AIM_ELEVATION;
+        } else {
+          angle = Math.max(-Math.PI + MIN_AIM_ELEVATION, Math.min(-MIN_AIM_ELEVATION, angle));
+        }
+        this.aimAngle = angle;
+      };
+
+      // Pointer events handle both mouse and touch seamlessly
+      this.canvas.addEventListener('pointerdown', (e) => {
+        if (this.state !== 'playing') return;
+        this.sfx.ensureContext();
+        const pt = getCanvasPoint(e);
+        this.isAiming = true;
+        updateAimFromPoint(pt);
+        this.canvas.setPointerCapture(e.pointerId);
+      });
+
+      this.canvas.addEventListener('pointermove', (e) => {
+        if (this.state !== 'playing') return;
+        if (e.pointerType === 'mouse' || this.isAiming) {
+          updateAimFromPoint(getCanvasPoint(e));
+        }
+      });
+
+      this.canvas.addEventListener('pointerup', (e) => {
+        if (!this.isAiming) return;
+        this.isAiming = false;
+        if (this.state !== 'playing') return;
+        updateAimFromPoint(getCanvasPoint(e));
+        this.fireBubble();
+      });
+
+      this.canvas.addEventListener('pointercancel', () => {
+        this.isAiming = false;
+      });
+    }
+
+    fireBubble() {
+      if (this.activeShot || this.state !== 'playing' || this.bubblesLeft <= 0) return;
+
+      const speed = this.R * SHOT_SPEED_RADII_PER_SEC;
+      this.activeShot = {
+        x: this.launcherX,
+        y: this.launcherY,
+        vx: Math.cos(this.aimAngle) * speed,
+        vy: Math.sin(this.aimAngle) * speed,
+        color: this.currentColor,
+      };
+
+      this.bubblesLeft--;
+      this.currentColor = this.nextColor;
+      this.nextColor = this.pickRandomRemainingColor();
+      this.launcherRecoil = 1;
+
+      this.sfx.playLaunch();
+      this.updateHUD();
+    }
+
+    // -----------------------------------------------------------------------
+    // Collision Detection & Trajectory Raycast
+    // -----------------------------------------------------------------------
+    findCollidingGummy(x, y) {
+      const hitDist = this.R * 1.82;
+      const hitDistSq = hitDist * hitDist;
+      const approxRow = Math.round((y + this.cameraY - this.R) / this.rowStep);
+      const minR = Math.max(0, approxRow - 2);
+      const maxR = Math.min(this.grid.length - 1, approxRow + 2);
+
+      let closest = null;
+      let closestDistSq = hitDistSq;
+
+      for (let r = minR; r <= maxR; r++) {
+        const row = this.grid[r];
+        for (let c = 0; c < row.length; c++) {
+          if (row[c] === -1) continue;
+          const pos = this.cellToScreenPos(r, c);
+          const dx = x - pos.x;
+          const dy = y - pos.y;
+          const dSq = dx * dx + dy * dy;
+          if (dSq < closestDistSq) {
+            closestDistSq = dSq;
+            closest = { r, c, color: row[c] };
+          }
+        }
+      }
+      return closest;
+    }
+
+    computeTrajectory() {
+      const points = [{ x: this.launcherX, y: this.launcherY }];
+      let x = this.launcherX;
+      let y = this.launcherY;
+      let vx = Math.cos(this.aimAngle);
+      let vy = Math.sin(this.aimAngle);
+
+      const step = Math.max(3, this.R * 0.28);
+      const ceilingY = this.R - this.cameraY;
+      const maxSteps = 500;
+
+      for (let i = 0; i < maxSteps; i++) {
+        x += vx * step;
+        y += vy * step;
+
+        // Wall reflections
+        if (x <= this.R) {
+          x = this.R + (this.R - x);
+          vx = Math.abs(vx);
+          points.push({ x: this.R, y });
+        } else if (x >= this.width - this.R) {
+          x = (this.width - this.R) - (x - (this.width - this.R));
+          vx = -Math.abs(vx);
+          points.push({ x: this.width - this.R, y });
+        }
+
+        // Ceiling stop
+        if (y <= ceilingY) {
+          points.push({ x, y: ceilingY });
+          break;
+        }
+
+        // Gummy collision stop
+        if (this.findCollidingGummy(x, y)) {
+          points.push({ x, y });
+          break;
+        }
+      }
+
+      if (points.length === 1) {
+        points.push({ x, y });
+      }
+      return points;
+    }
+
+    // -----------------------------------------------------------------------
+    // Shot Resolution: 2+ Match Pop vs. Stick + Gravity Drop
+    // -----------------------------------------------------------------------
+    resolveShotImpact(shot, hitGummy) {
+      this.activeShot = null;
+
+      if (hitGummy && hitGummy.color === shot.color) {
+        // GDD 3.1 Color Match (Pop): 2+ connection (launched bubble + struck gummy + all connected same-color)
+        this.spawnPopEffect(shot.x, shot.y, shot.color);
+        this.popClusterFrom(hitGummy.r, hitGummy.c, shot.color);
+        this.applyGravityDrops();
+      } else {
+        // GDD 3.1 Color Mismatch (Stick) or Ceiling Hit
+        const cell = this.findNearestEmptyCell(shot.x, shot.y, hitGummy);
+        if (cell) {
+          this.ensureRowExists(cell.r);
+          this.grid[cell.r][cell.c] = shot.color;
+          const pos = this.cellToScreenPos(cell.r, cell.c);
+          this.shockwaves.push({
+            x: pos.x,
+            y: pos.y,
+            r: this.R * 0.6,
+            maxR: this.R * 1.65,
+            alpha: 0.55,
+            color: GUMMY_COLORS[shot.color].light,
+          });
+        }
+        this.sfx.playStick();
+      }
+
+      this.trimTrailingEmptyRows();
+      this.updateCameraTarget(false);
+      this.refreshAmmoColorsIfCleared();
+      this.checkWinOrLoss();
+    }
+
+    ensureRowExists(r) {
+      while (this.grid.length <= r) {
+        this.grid.push(new Array(rowCapacity(this.grid.length)).fill(-1));
+      }
+    }
+
+    trimTrailingEmptyRows() {
+      while (this.grid.length > 0) {
+        const last = this.grid[this.grid.length - 1];
+        if (last.every((cell) => cell === -1)) {
+          this.grid.pop();
+        } else {
+          break;
+        }
+      }
+    }
+
+    findNearestEmptyCell(x, y, hitGummy) {
+      const candidates = [];
+
+      if (hitGummy) {
+        // Check empty neighbors of the struck gummy first
+        for (const [nr, nc] of getNeighbors(hitGummy.r, hitGummy.c)) {
+          const occupied = nr < this.grid.length && this.grid[nr][nc] !== -1;
+          if (!occupied) {
+            candidates.push({ r: nr, c: nc });
+          }
+        }
+      }
+
+      // Fallback: search a small neighborhood around the impact coordinates
+      if (candidates.length === 0) {
+        const approxR = Math.max(0, Math.round((y + this.cameraY - this.R) / this.rowStep));
+        for (let r = Math.max(0, approxR - 2); r <= approxR + 2; r++) {
+          for (let c = 0; c < rowCapacity(r); c++) {
+            const occupied = r < this.grid.length && this.grid[r][c] !== -1;
+            if (!occupied) {
+              candidates.push({ r, c });
+            }
+          }
+        }
+      }
+
+      let best = null;
+      let bestDistSq = Infinity;
+      for (const cand of candidates) {
+        const pos = this.cellToScreenPos(cand.r, cand.c);
+        const dx = x - pos.x;
+        const dy = y - pos.y;
+        const dSq = dx * dx + dy * dy;
+        if (dSq < bestDistSq) {
+          bestDistSq = dSq;
+          best = cand;
+        }
+      }
+      return best;
+    }
+
+    popClusterFrom(startR, startC, color) {
+      const queue = [[startR, startC]];
+      const visited = new Set([`${startR},${startC}`]);
+      const toPop = [];
+
+      while (queue.length > 0) {
+        const [r, c] = queue.shift();
+        toPop.push([r, c]);
+
+        for (const [nr, nc] of getNeighbors(r, c)) {
+          const key = `${nr},${nc}`;
+          if (!visited.has(key) && nr < this.grid.length && this.grid[nr][nc] === color) {
+            visited.add(key);
+            queue.push([nr, nc]);
+          }
+        }
+      }
+
+      for (const [r, c] of toPop) {
+        const pos = this.cellToScreenPos(r, c);
+        this.spawnPopEffect(pos.x, pos.y, color);
+        this.grid[r][c] = -1;
+      }
+
+      this.sfx.playPop(toPop.length + 1);
+    }
+
+    // GDD 3.2: BFS from all occupied cells in Row 0 (any color)
+    applyGravityDrops() {
+      if (this.grid.length === 0) return;
+
+      const anchored = new Set();
+      const queue = [];
+
+      // Seed BFS with every occupied cell in Row 0 (ceiling)
+      for (let c = 0; c < this.grid[0].length; c++) {
+        if (this.grid[0][c] !== -1) {
+          const key = `0,${c}`;
+          anchored.add(key);
+          queue.push([0, c]);
+        }
+      }
+
+      // Traverse all contiguous occupied neighbors (regardless of color, any direction)
+      while (queue.length > 0) {
+        const [r, c] = queue.shift();
+        for (const [nr, nc] of getNeighbors(r, c)) {
+          if (nr < this.grid.length && this.grid[nr][nc] !== -1) {
+            const key = `${nr},${nc}`;
+            if (!anchored.has(key)) {
+              anchored.add(key);
+              queue.push([nr, nc]);
+            }
+          }
+        }
+      }
+
+      // Drop all unanchored occupied cells
+      let droppedCount = 0;
+      for (let r = 0; r < this.grid.length; r++) {
+        for (let c = 0; c < this.grid[r].length; c++) {
+          const color = this.grid[r][c];
+          if (color !== -1 && !anchored.has(`${r},${c}`)) {
+            const pos = this.cellToScreenPos(r, c);
+            this.fallingGummies.push({
+              x: pos.x,
+              y: pos.y,
+              vx: (Math.random() - 0.5) * 140,
+              vy: -60 - Math.random() * 90,
+              color,
+              scale: 1,
+            });
+            this.grid[r][c] = -1;
+            droppedCount++;
+          }
+        }
+      }
+
+      if (droppedCount > 0) {
+        this.sfx.playDrop(droppedCount);
+      }
+    }
+
+    spawnPopEffect(x, y, colorIdx) {
+      const c = GUMMY_COLORS[colorIdx];
+      this.shockwaves.push({
+        x,
+        y,
+        r: this.R * 0.4,
+        maxR: this.R * 1.9,
+        alpha: 0.75,
+        color: c.light,
+      });
+
+      const count = 7;
+      for (let i = 0; i < count; i++) {
+        const angle = (Math.PI * 2 * i) / count + Math.random() * 0.5;
+        const speed = 70 + Math.random() * 140;
+        this.popParticles.push({
+          x,
+          y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          r: this.R * (0.18 + Math.random() * 0.22),
+          color: i % 2 === 0 ? c.light : c.base,
+          life: 1,
+          decay: 2.3 + Math.random() * 1.2,
+        });
+      }
+    }
+
+    checkWinOrLoss() {
+      const remaining = this.countRemainingGummies();
+      if (remaining === 0) {
+        this.state = 'won';
+        this.sfx.playWin();
+        const word = this.bubblesLeft === 1 ? 'bubble' : 'bubbles';
+        this.victorySub.textContent = `Level ${this.level} cleared with ${this.bubblesLeft} ${word} left!`;
+        setTimeout(() => {
+          if (this.state === 'won') {
+            this.victoryModal.classList.remove('hidden');
+          }
+        }, 320);
+      } else if (this.bubblesLeft <= 0) {
+        this.state = 'lost';
+        this.sfx.playLose();
+        this.gameoverSub.textContent = `${remaining} ${remaining === 1 ? 'gummy' : 'gummies'} left on Level ${this.level}.`;
+        setTimeout(() => {
+          if (this.state === 'lost') {
+            this.gameoverModal.classList.remove('hidden');
+          }
+        }, 360);
+      }
+    }
+
+    // -----------------------------------------------------------------------
+    // Update Loop
+    // -----------------------------------------------------------------------
+    update(dt) {
+      // Smooth camera tracking
+      const camDiff = this.targetCameraY - this.cameraY;
+      if (Math.abs(camDiff) > 0.2) {
+        this.cameraY += camDiff * Math.min(1, dt * 10);
+      } else {
+        this.cameraY = this.targetCameraY;
+      }
+
+      // Launcher recoil spring
+      if (this.launcherRecoil > 0) {
+        this.launcherRecoil = Math.max(0, this.launcherRecoil - dt * 6);
+      }
+
+      // Active shot physics (sub-stepped to prevent tunneling)
+      if (this.activeShot) {
+        const shot = this.activeShot;
+        const totalDist = Math.hypot(shot.vx * dt, shot.vy * dt);
+        const subSteps = Math.max(1, Math.ceil(totalDist / (this.R * 0.35)));
+        const subDt = dt / subSteps;
+        const ceilingY = this.R - this.cameraY;
+
+        for (let s = 0; s < subSteps; s++) {
+          shot.x += shot.vx * subDt;
+          shot.y += shot.vy * subDt;
+
+          // Left / right wall bounce
+          if (shot.x <= this.R) {
+            shot.x = this.R + (this.R - shot.x);
+            shot.vx = Math.abs(shot.vx);
+            this.sfx.playBounce();
+          } else if (shot.x >= this.width - this.R) {
+            shot.x = (this.width - this.R) - (shot.x - (this.width - this.R));
+            shot.vx = -Math.abs(shot.vx);
+            this.sfx.playBounce();
+          }
+
+          // Check gummy collision
+          const hit = this.findCollidingGummy(shot.x, shot.y);
+          if (hit) {
+            this.resolveShotImpact(shot, hit);
+            break;
+          }
+
+          // Check ceiling collision
+          if (shot.y <= ceilingY) {
+            shot.y = ceilingY;
+            this.resolveShotImpact(shot, null);
+            break;
+          }
+        }
+      }
+
+      // Pop particles
+      for (let i = this.popParticles.length - 1; i >= 0; i--) {
+        const p = this.popParticles[i];
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.vy += 320 * dt;
+        p.life -= p.decay * dt;
+        if (p.life <= 0) {
+          this.popParticles.splice(i, 1);
+        }
+      }
+
+      // Shockwaves
+      for (let i = this.shockwaves.length - 1; i >= 0; i--) {
+        const sw = this.shockwaves[i];
+        sw.r += (sw.maxR - sw.r) * Math.min(1, dt * 14);
+        sw.alpha -= dt * 2.8;
+        if (sw.alpha <= 0) {
+          this.shockwaves.splice(i, 1);
+        }
+      }
+
+      // Falling unanchored gummies
+      for (let i = this.fallingGummies.length - 1; i >= 0; i--) {
+        const fg = this.fallingGummies[i];
+        fg.x += fg.vx * dt;
+        fg.y += fg.vy * dt;
+        fg.vy += 1250 * dt;
+        if (fg.y - this.R > this.height + 40) {
+          this.fallingGummies.splice(i, 1);
+        }
+      }
+    }
+
+    // -----------------------------------------------------------------------
+    // Render Loop
+    // -----------------------------------------------------------------------
+    render() {
+      const ctx = this.ctx;
+      ctx.clearRect(0, 0, this.width, this.height);
+
+      // Subtle ceiling anchor bar when Row 0 is visible
+      const ceilingScreenY = -this.cameraY;
+      if (ceilingScreenY >= -8) {
+        const barGrad = ctx.createLinearGradient(0, ceilingScreenY, 0, ceilingScreenY + 6);
+        barGrad.addColorStop(0, 'rgba(255, 255, 255, 0.35)');
+        barGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        ctx.fillStyle = barGrad;
+        ctx.fillRect(0, Math.max(0, ceilingScreenY), this.width, 6);
+      }
+
+      // Subtle 50% viewport boundary guide line
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.06)';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([4, 6]);
+      ctx.beginPath();
+      ctx.moveTo(0, this.maxVisibleGridHeight);
+      ctx.lineTo(this.width, this.maxVisibleGridHeight);
+      ctx.stroke();
+      ctx.restore();
+
+      // Trajectory guide (when ready to fire)
+      if (!this.activeShot && this.state === 'playing' && this.bubblesLeft > 0) {
+        this.renderTrajectory();
+      }
+
+      // Honeycomb gummy grid (only render rows inside visible viewport)
+      for (let r = 0; r < this.grid.length; r++) {
+        const row = this.grid[r];
+        const screenY = this.R + r * this.rowStep - this.cameraY;
+        if (screenY + this.R < -4 || screenY - this.R > this.height + 4) continue;
+        for (let c = 0; c < row.length; c++) {
+          const color = row[c];
+          if (color === -1) continue;
+          const pos = this.cellToScreenPos(r, c);
+          this.drawGummy(color, pos.x, pos.y);
+        }
+      }
+
+      // Falling unanchored gummies
+      for (const fg of this.fallingGummies) {
+        this.drawGummy(fg.color, fg.x, fg.y);
+      }
+
+      // Active launched bubble
+      if (this.activeShot) {
+        this.drawGummy(this.activeShot.color, this.activeShot.x, this.activeShot.y);
+      }
+
+      // Shockwaves
+      for (const sw of this.shockwaves) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(sw.x, sw.y, sw.r, 0, Math.PI * 2);
+        ctx.strokeStyle = sw.color;
+        ctx.globalAlpha = Math.max(0, sw.alpha);
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Pop particles
+      for (const p of this.popParticles) {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, p.life);
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r * p.life, 0, Math.PI * 2);
+        ctx.fillStyle = p.color;
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Bubble launcher (cannon) & next-bubble preview
+      this.renderLauncher();
+    }
+
+    renderTrajectory() {
+      const ctx = this.ctx;
+      const pts = this.computeTrajectory();
+      if (pts.length < 2) return;
+
+      const c = GUMMY_COLORS[this.currentColor];
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pts[0].y);
+      for (let i = 1; i < pts.length; i++) {
+        ctx.lineTo(pts[i].x, pts[i].y);
+      }
+      ctx.strokeStyle = c.light;
+      ctx.globalAlpha = 0.62;
+      ctx.lineWidth = 2.5;
+      ctx.lineCap = 'round';
+      ctx.setLineDash([7, 8]);
+      ctx.stroke();
+
+      // Target impact dot
+      const end = pts[pts.length - 1];
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.arc(end.x, end.y, 4.5, 0, Math.PI * 2);
+      ctx.fillStyle = c.light;
+      ctx.globalAlpha = 0.85;
+      ctx.fill();
+      ctx.restore();
+    }
+
+    renderLauncher() {
+      const ctx = this.ctx;
+      const lx = this.launcherX;
+      const ly = this.launcherY;
+      const baseR = Math.max(26, this.R * 1.55);
+
+      // Rotating barrel
+      ctx.save();
+      ctx.translate(lx, ly);
+      ctx.rotate(this.aimAngle + Math.PI / 2);
+      const recoilOffset = this.launcherRecoil * 6;
+      const barrelW = this.R * 1.15;
+      const barrelH = this.R * 2.15;
+
+      const barrelGrad = ctx.createLinearGradient(-barrelW / 2, 0, barrelW / 2, 0);
+      barrelGrad.addColorStop(0, '#3b3266');
+      barrelGrad.addColorStop(0.5, '#6859a8');
+      barrelGrad.addColorStop(1, '#2b244d');
+
+      ctx.fillStyle = barrelGrad;
+      ctx.beginPath();
+      ctx.roundRect(-barrelW / 2, -barrelH + recoilOffset, barrelW, barrelH, [8, 8, 2, 2]);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.restore();
+
+      // Launcher circular base
+      ctx.save();
+      const baseGrad = ctx.createRadialGradient(lx - baseR * 0.25, ly - baseR * 0.25, 4, lx, ly, baseR);
+      baseGrad.addColorStop(0, '#4c4080');
+      baseGrad.addColorStop(1, '#1e183a');
+      ctx.beginPath();
+      ctx.arc(lx, ly, baseR, 0, Math.PI * 2);
+      ctx.fillStyle = baseGrad;
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.restore();
+
+      // Currently loaded bubble in firing position
+      if (!this.activeShot && this.bubblesLeft > 0 && this.state === 'playing') {
+        const offset = this.R * 1.25 - this.launcherRecoil * 5;
+        const bx = lx + Math.cos(this.aimAngle) * offset;
+        const by = ly + Math.sin(this.aimAngle) * offset;
+        this.drawGummy(this.currentColor, bx, by, 1.0);
+      }
+
+      // Next bubble preview inside the launcher base
+      if (this.bubblesLeft > 1 || (this.activeShot && this.bubblesLeft >= 1)) {
+        // Subtle recessed socket
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(lx, ly + baseR * 0.12, this.R * 0.66, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(10, 7, 24, 0.65)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.restore();
+
+        this.drawGummy(this.nextColor, lx, ly + baseR * 0.12, 0.6);
+
+        // Tiny "NEXT" label beneath base
+        ctx.save();
+        ctx.font = '700 9px -apple-system, BlinkMacSystemFont, sans-serif';
+        ctx.fillStyle = 'rgba(183, 178, 214, 0.8)';
+        ctx.textAlign = 'center';
+        ctx.fillText('NEXT', lx, ly + baseR + 13);
+        ctx.restore();
+      }
+    }
+
+    loop(now) {
+      const dt = Math.min(0.05, (now - this.lastTime) / 1000);
+      this.lastTime = now;
+
+      this.update(dt);
+      this.render();
+
+      requestAnimationFrame((t) => this.loop(t));
+    }
+  }
+
+  window.addEventListener('DOMContentLoaded', () => {
+    window.__gummyPop = new GummyPopGame();
+  });
+})();
