@@ -10,7 +10,10 @@ A vibrant, physics-assisted honeycomb bubble shooter arcade game built with HTML
 
 - **Honeycomb Hexagonal Grid:** Strictly alternating 12- and 11-gummy rows with 6-neighbor adjacency and zero partial gummies.
 - **Dynamic Viewport & Camera Tracking:** Gummy size scales automatically to fit 12 gummies across the playfield width, and the visible gummy grid never exceeds 50% of the screen height—higher levels smoothly scroll down as lower rows are cleared.
-- **9 Distinct Gummy Colors:** Deep crimson Red, canary Yellow, royal Blue, tangerine Orange, emerald Green, violet Purple, turquoise Teal, chocolate Brown, and high-contrast bubblegum Pink.
+- **9 Distinct Gummy Colors + Special Gummies:**
+  - Deep crimson Red, canary Yellow, royal Blue, tangerine Orange, lime Green, violet Purple, aqua Teal, dark cocoa Brown, and bubblegum Pink.
+  - **Rainbow Gummy:** Hit with any color to clear itself and two hexagonal layers around it (0–1 on Levels 1–20; 0–3 above Level 20).
+  - **Black Mystery Gummy:** Hit with any color to reveal a random boost (`+2 Bubbles` or `+1 Swap` chance) or penalty (`-2 Bubbles` or `+2 Gummies` where the black gummy transforms into a non-matching color and the hitting bubble becomes a gummy, still popping if it matches surrounding gummies) (0–2 on Levels 1–20; 0–4 above Level 20).
 - **Distinct Bubbles vs. Gummies:** Loaded, previewed, and in-flight bubbles render as semitransparent tinted bubbles and turn into solid glossy gummies only when they stick to the grid.
 - **Contiguous Cluster Level Generator:** Level `N` starts with `N + 8` rows generated from connected shapes (horizontal lines, diagonals, single-bends, multi-bend snakes, and organic blobs), progressively introducing more colors and smaller clusters.
 - **Billiards-Style Aiming & Bank Shots:** Live dashed trajectory guideline that reflects accurately off both side walls, plus a next-bubble preview inside the launcher base.
