@@ -7,12 +7,12 @@
   const GUMMY_COLORS = [
     { id: 'red',    name: 'Red',    base: '#C8102E', light: '#FF4D5E', dark: '#6E0517', rim: '#FF8A95' },
     { id: 'yellow', name: 'Yellow', base: '#F5C400', light: '#FFF275', dark: '#9A6B00', rim: '#FFF8B8' },
-    { id: 'blue',   name: 'Blue',   base: '#2563EB', light: '#60A5FA', dark: '#172E7A', rim: '#BFDBFE' },
-    { id: 'orange', name: 'Orange', base: '#FF6B00', light: '#FFB35C', dark: '#9A3400', rim: '#FFD7A8' },
-    { id: 'green',  name: 'Green',  base: '#16A34A', light: '#4ADE80', dark: '#0B5327', rim: '#BBF7D0' },
+    { id: 'blue',   name: 'Blue',   base: '#2248E6', light: '#6D93FF', dark: '#102175', rim: '#B8CDFF' },
+    { id: 'orange', name: 'Orange', base: '#FF6A00', light: '#FFA940', dark: '#B83D00', rim: '#FFD28A' },
+    { id: 'green',  name: 'Green',  base: '#52C41A', light: '#A3F04A', dark: '#226608', rim: '#D9FF9E' },
     { id: 'purple', name: 'Purple', base: '#7C3AED', light: '#B794F4', dark: '#3E1680', rim: '#DDD6FE' },
-    { id: 'teal',   name: 'Teal',   base: '#06C2B5', light: '#67F5EA', dark: '#075E58', rim: '#B8FFF9' },
-    { id: 'brown',  name: 'Brown',  base: '#8B4513', light: '#C67C43', dark: '#471F05', rim: '#E5B289' },
+    { id: 'teal',   name: 'Teal',   base: '#00A8C6', light: '#5CEEFF', dark: '#00556B', rim: '#BDF7FF' },
+    { id: 'brown',  name: 'Brown',  base: '#6E3B23', light: '#9E735E', dark: '#33170A', rim: '#C2A597', isDark: true },
     { id: 'pink',   name: 'Pink',   base: '#FF77C8', light: '#FFC2E7', dark: '#B83280', rim: '#FFE3F4' },
   ];
 
@@ -585,10 +585,17 @@
           cx - r * 0.15, cy - r * 0.15, r * 0.08,
           cx, cy, r
         );
-        grad.addColorStop(0, c.light + '18');
-        grad.addColorStop(0.55, c.base + '42');
-        grad.addColorStop(0.84, c.base + '96');
-        grad.addColorStop(1, c.light + 'CC');
+        if (c.isDark) {
+          grad.addColorStop(0, c.dark + '38');
+          grad.addColorStop(0.55, c.base + '66');
+          grad.addColorStop(0.84, c.base + 'BF');
+          grad.addColorStop(1, c.dark + 'E6');
+        } else {
+          grad.addColorStop(0, c.light + '18');
+          grad.addColorStop(0.55, c.base + '4A');
+          grad.addColorStop(0.84, c.base + 'A6');
+          grad.addColorStop(1, c.light + 'D8');
+        }
 
         octx.beginPath();
         octx.arc(cx, cy, r, 0, Math.PI * 2);
@@ -624,8 +631,8 @@
         // Distinct colored bubble membrane outline
         octx.beginPath();
         octx.arc(cx, cy, r, 0, Math.PI * 2);
-        octx.strokeStyle = c.light + 'E6';
-        octx.lineWidth = 1.8;
+        octx.strokeStyle = c.isDark ? c.light + 'CC' : c.light + 'EC';
+        octx.lineWidth = 1.9;
         octx.stroke();
 
         return off;
