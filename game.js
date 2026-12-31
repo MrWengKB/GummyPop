@@ -1273,37 +1273,72 @@
       this.activeShot = null;
 
       if (hitGummy && hitGummy.color === COLOR_RAINBOW) {
-        // Rainbow gummy: clear this gummy and two hex layers around it
+        // Direct hit on Rainbow gummy: clear this gummy and two hex layers around it
         this.triggerRainbowBlast(hitGummy.r, hitGummy.c, shot);
       } else if (hitGummy && hitGummy.color === COLOR_BLACK) {
-        // Black mystery gummy: reveal random boost or penalty
+        // Direct hit on Black mystery gummy: reveal random boost or penalty
         this.triggerBlackGummy(hitGummy, shot);
       } else {
         const cell = this.findNearestEmptyCell(shot.x, shot.y, hitGummy);
         if (cell) {
-          this.ensureRowExists(cell.r);
-          this.grid[cell.r][cell.c] = shot.color;
+          const neighbors = getNeighbors(cell.r, cell.c);
+          let nearestRainbow = null;
+          let nearestRainbowDistSq = Infinity;
+          let nearestBlack = null;
+          let nearestBlackDistSq = Infinity;
+          let hasMatchingNeighbor = false;
 
-          const hasMatchingNeighbor = getNeighbors(cell.r, cell.c).some(
-            ([nr, nc]) => nr < this.grid.length && this.grid[nr][nc] === shot.color
-          );
+          for (const [nr, nc] of neighbors) {
+            if (nr >= this.grid.length) continue;
+            const val = this.grid[nr][nc];
+            if (val === shot.color) {
+              hasMatchingNeighbor = true;
+            } else if (val === COLOR_RAINBOW) {
+              const p = this.cellToScreenPos(nr, nc);
+              const dSq = (shot.x - p.x) ** 2 + (shot.y - p.y) ** 2;
+              if (dSq < nearestRainbowDistSq) {
+                nearestRainbowDistSq = dSq;
+                nearestRainbow = { r: nr, c: nc, color: COLOR_RAINBOW };
+              }
+            } else if (val === COLOR_BLACK) {
+              const p = this.cellToScreenPos(nr, nc);
+              const dSq = (shot.x - p.x) ** 2 + (shot.y - p.y) ** 2;
+              if (dSq < nearestBlackDistSq) {
+                nearestBlackDistSq = dSq;
+                nearestBlack = { r: nr, c: nc, color: COLOR_BLACK };
+              }
+            }
+          }
 
-          if (hasMatchingNeighbor || (hitGummy && hitGummy.color === shot.color)) {
-            // 2+ same-color connection: pop the launched bubble + all connected same-color gummies
-            this.popClusterFrom(cell.r, cell.c, shot.color);
-            this.applyGravityDrops();
+          const isNormalMatch = hasMatchingNeighbor || (hitGummy && hitGummy.color === shot.color);
+
+          if (nearestRainbow) {
+            // Landed touching a Rainbow gummy (e.g., grazed an adjacent gummy on entry)
+            this.triggerRainbowBlast(nearestRainbow.r, nearestRainbow.c, shot);
+          } else if (nearestBlack && !isNormalMatch) {
+            // Landed touching a Black mystery gummy instead of mismatching
+            this.triggerBlackGummy(nearestBlack, shot);
           } else {
-            // Color mismatch with no adjacent same-color gummy: stick in place
-            const pos = this.cellToScreenPos(cell.r, cell.c);
-            this.shockwaves.push({
-              x: pos.x,
-              y: pos.y,
-              r: this.R * 0.6,
-              maxR: this.R * 1.65,
-              alpha: 0.55,
-              color: GUMMY_COLORS[shot.color].light,
-            });
-            this.sfx.playStick();
+            this.ensureRowExists(cell.r);
+            this.grid[cell.r][cell.c] = shot.color;
+
+            if (isNormalMatch) {
+              // 2+ same-color connection: pop the launched bubble + all connected same-color gummies
+              this.popClusterFrom(cell.r, cell.c, shot.color);
+              this.applyGravityDrops();
+            } else {
+              // Color mismatch with no adjacent same-color or special gummy: stick in place
+              const pos = this.cellToScreenPos(cell.r, cell.c);
+              this.shockwaves.push({
+                x: pos.x,
+                y: pos.y,
+                r: this.R * 0.6,
+                maxR: this.R * 1.65,
+                alpha: 0.55,
+                color: GUMMY_COLORS[shot.color].light,
+              });
+              this.sfx.playStick();
+            }
           }
         } else if (hitGummy && hitGummy.color === shot.color) {
           this.spawnPopEffect(shot.x, shot.y, shot.color);
