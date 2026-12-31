@@ -24,6 +24,7 @@
 html, body {
   width: 100%;
   height: 100%;
+  height: 100dvh;
   overflow: hidden;
   background: radial-gradient(circle at 50% 0%, #261d4d 0%, var(--bg-outer) 75%);
   color: var(--text-main);
@@ -34,21 +35,24 @@ html, body {
 #app {
   width: 100%;
   height: 100%;
+  height: 100dvh;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: flex-start;
+  overflow: hidden;
 }
 
 /* Header / HUD */
 #hud {
   width: 100%;
-  max-width: 540px;
+  max-width: min(100vw, 480px);
   height: var(--hud-height);
   flex-shrink: 0;
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
   align-items: center;
-  justify-content: space-between;
+  gap: 8px;
   padding: 0 12px;
   background: var(--hud-bg);
   border-bottom: 1px solid var(--wall-border);
@@ -64,10 +68,16 @@ html, body {
   gap: 6px;
 }
 
+.hud-right {
+  justify-content: flex-end;
+}
+
 .hud-title {
   font-size: 1.1rem;
   font-weight: 800;
   letter-spacing: 0.4px;
+  text-align: center;
+  white-space: nowrap;
   background: linear-gradient(90deg, #ff69b4, #ffd60a, #06d6c7);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
@@ -139,11 +149,9 @@ html, body {
 #playfield-wrapper {
   position: relative;
   width: 100%;
-  max-width: 540px;
+  max-width: min(100vw, 480px);
   flex: 1;
   min-height: 0;
-  display: flex;
-  justify-content: center;
   background: linear-gradient(180deg, var(--bg-panel-top) 0%, var(--bg-panel) 55%, #120e26 100%);
   border-left: 2px solid rgba(255, 255, 255, 0.18);
   border-right: 2px solid rgba(255, 255, 255, 0.18);
@@ -152,6 +160,8 @@ html, body {
 }
 
 #game-canvas {
+  position: absolute;
+  inset: 0;
   display: block;
   width: 100%;
   height: 100%;
@@ -162,7 +172,7 @@ html, body {
 .swap-btn {
   position: absolute;
   right: 14px;
-  bottom: 18px;
+  bottom: max(26px, calc(16px + env(safe-area-inset-bottom)));
   display: flex;
   align-items: center;
   gap: 6px;
@@ -317,12 +327,21 @@ html, body {
   box-shadow: 0 6px 20px rgba(255, 77, 109, 0.35);
 }
 
-@media (max-width: 400px) {
+@media (max-width: 440px) {
+  #hud {
+    grid-template-columns: auto 1fr;
+    padding: 0 10px;
+  }
   .hud-title {
     display: none;
   }
   .hud-pill {
     min-width: 64px;
     padding: 3px 8px;
+  }
+  .swap-btn {
+    right: 10px;
+    padding: 7px 10px;
+    font-size: 0.74rem;
   }
 }

@@ -577,9 +577,8 @@
     // Sizing & Sprite Pre-rendering
     // -----------------------------------------------------------------------
     resize() {
-      const rect = this.wrapper.getBoundingClientRect();
-      this.width = Math.max(240, Math.floor(rect.width));
-      this.height = Math.max(360, Math.floor(rect.height));
+      this.width = Math.max(240, Math.floor(this.wrapper.clientWidth));
+      this.height = Math.max(360, Math.floor(this.wrapper.clientHeight));
       this.dpr = Math.min(window.devicePixelRatio || 1, 2);
 
       this.canvas.width = Math.floor(this.width * this.dpr);
@@ -600,7 +599,7 @@
       );
 
       this.launcherX = this.width / 2;
-      this.launcherY = this.height - Math.max(54, this.R * 3.1);
+      this.launcherY = this.height - Math.max(58, this.R * 3.1);
 
       this.buildGummySprites();
       this.updateCameraTarget(true);
